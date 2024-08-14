@@ -658,7 +658,7 @@ export function Shutdown() {
 
 
 export function DiscoveryService() {
-	this.IconUrl = "https://assets.signalrgb.com/brands/custom/cololight/light_icon.png";
+	this.IconUrl = "https://assets.signalrgb.com/brands/cololight/logo.png";
 
 	// Listen to local broadcast address, on port 12345
 	this.UdpBroadcastPort = 12345;
