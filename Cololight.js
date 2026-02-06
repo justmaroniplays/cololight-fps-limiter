@@ -1,152 +1,39 @@
+import udp from "@SignalRGB/udp";
 export function Name() { return "Cololight"; }
-export function Version() { return "1.1.2"; }
+export function Version() { return "2.0.0"; }
 export function Type() { return "network"; }
-export function Publisher() { return "SignalRGB"; }
+export function Publisher() { return "WhirlwindFX"; }
 export function Size() { return [1, 62]; }
 export function DefaultPosition() {return [75, 70]; }
 export function DefaultScale(){return 1.0;}
+export function SubdeviceController() { return false; }
 
-export function ControllableParameters(){
-  return [
-      {"property":"g_sMode", "label":"Lighting Mode", "type":"combobox", "values":["Canvas","Canvas Multi", "Forced", "Savasana", "Sunrise", "Unicorns", "Pensieve", "The Circus", "Instashare", "Eighties", "Cherry Blossoms", "Rainbow", "Christmas"], "default":"Canvas"},
-      {"property":"g_iBrightness", "label":"Hardware Brightness","step":"1", "type":"number","min":"1", "max":"100","default":"50"},
-      {"property":"forcedColor", "label":"Forced Color","min":"0","max":"360","type":"color","default":"#009bde"}      
-  ];
-}
 /* global
 controller:readonly
+discovery: readonly
+TurnOffOnShutdown:readonly
+LightingMode:readonly
+forcedColor:readonly
+HardwareBrightness:readonly
 */
-const BIG_ENDIAN = 0;
-const canStream = false;
-let streamingAddress = "";
-let streamingPort = "";
-const lightcount = 0;
-let positions;
 
-// C'mon man - use change dtors for these.
+export function ControllableParameters() {
+	return [
+		{property:"TurnOffOnShutdown", group:"settings", label:"Turn off on shutdown", description: "This turns off the device during shutdown of the app", type:"boolean", default:"false"},
+		{property:"HardwareBrightness", group:"lighting", label:"Hardware Brightness", description: "Controls the device's hardware brightness level", step:"1", type:"number", min:"1", max:"100", default:"50"},
+		{property:"LightingMode", group:"lighting", label:"Lighting Mode", description: "Determines where the device's RGB comes from", type:"combobox", values:["Canvas","Canvas Multi", "Forced", "Savasana", "Sunrise", "Unicorns", "Pensieve", "The Circus", "Instashare", "Eighties", "Cherry Blossoms", "Rainbow", "Christmas"], default:"Canvas"},
+		{property:"forcedColor", group:"lighting", label:"Forced Color", description: "The color used when 'Forced' Lighting Mode is enabled", min:"0", max:"360", type:"color", default:"#009bde"},
+	];
+}
+
+// Mode tracking variables
 let g_currentBrightness = 0;
 let g_sCurrentMode = "";
 let g_sCurrentForced = "";
 let bInDynamicMode = false;
 
-
-export function Initialize() {
-	device.setName(controller.name);
-
-	device.addFeature("udp");
-
-	streamingAddress = controller.ip;
-	streamingPort = 8900;
-
-  // Set image.
-  device.setImageFromUrl(controller.image);
-  
-  SetBrightness(g_iBrightness);  
-  g_sCurrentMode = "None";  
-}
-
-
-function SyncBrightness()
-{
-  if (g_currentBrightness !== g_iBrightness)
-  {
-    SetBrightness(g_iBrightness);
-  }
-}
-
-function SyncMode()
-{
-  if (g_sCurrentMode !== g_sMode)
-  {
-    g_sCurrentMode = g_sMode;
-    if (g_sCurrentMode === "Canvas"){      
-      SetDynamicLightMode();
-    } else if (g_sCurrentMode === "Canvas Multi") {
-      SetDynamicLightMode();
-    } else if (g_sCurrentMode === "Forced"){
-      // Set TL1 color.
-      device.log("Forced: "+forcedColor);
-      bInDynamicMode = false;
-      g_sCurrentForced = "";
-    } else {
-      SetColorMode(g_sCurrentMode);
-      bInDynamicMode = false;
-    }
-  }
-}
-
-
-function SetBrightness(aiBrightness)
-{
-    device.log("Setting brightness to "+aiBrightness);
-
-    if (aiBrightness > 100) { aiBrightness = 100;}
-    else if (aiBrightness < 0) { aiBrightness = 0; }
-    
-    const packet = [0x53, 0x5A,
-      0x30, 0x30,
-      0x00, 0x00, // 0x0001 = buffer mode
-      0x00, 0x00, 0x00, 0x20, // size (of what follows)
-  
-      0x00, 0x00, 0x00, 0x00, //security 1
-      0x00, 0x00, 0x00, 0x00, //security 2
-      0x00, 0x00, 0x00, 0x00, //security 3
-      0x00, 0x00, 0x00, 0x00, //security 4
-  
-      0x21, // SeqN
-      0x00, 0x00, 0x00, 0x00, // DSTID
-      0x00, 0x00, 0x00, 0x00, // SRCID
-      0x00, // SEC
-      0x04, // VERB
-      0x21, // CTAG
-      0x03, // LEN
-  
-      0x01,
-      0xCF,
-  
-      aiBrightness
-    ];
-    
-    g_currentBrightness = aiBrightness;
-
-    udp.send(streamingAddress, streamingPort, packet);
-}
-
-
-function SetTL1Color(r,g,b)
-{
-    const packet = [0x53, 0x5A,
-      0x30, 0x30,
-      0x00, 0x01, // 0x0001 = buffer mode
-      0x00, 0x00, 0x00, 0x20, // size (of what follows)
-  
-      0x00, 0x00, 0x00, 0x00, //security 1
-      0x00, 0x00, 0x00, 0x00, //security 2
-      0x00, 0x00, 0x00, 0x00, //security 3
-      0x00, 0x00, 0x00, 0x00, //security 4
-  
-      0x21, // SeqN
-      0x00, 0x00, 0x00, 0x00, // DSTID
-      0x00, 0x00, 0x00, 0x00, // SRCID
-      0x00, // SEC
-      0x04, // VERB
-      0x21, // CTAG
-      0x05, // LEN
-  
-      0x02,
-		  0xFF,
-
-		  0x00, 0xFF, 0x00, 0xFF
-    ];
-    
-    var len = packet.length - 10;
-    packet[9] = len;    
-
-    udp.send(streamingAddress, streamingPort, packet);
-}
-
-
-var modes = new Map();
+// Modes map for color modes
+const modes = new Map();
 modes.set("Off", [0x00,0x00,0x00,0x00]);
 modes.set("Dynamic", [0x81,0x00,0x00,0x00]);
 modes.set("Savasana", [0x04,0x97,0x04,0x00]);
@@ -160,502 +47,66 @@ modes.set("Cherry Blossoms",[0x04,0x94,0x08,0x00]);
 modes.set("Rainbow",[0x05,0xbd,0x06,0x90]);
 modes.set("Christmas",[0x06,0x8B,0x09,0x00]);
 
+/** @type {CololightProtocol} */
+let cololight;
 
-var g_iPacketSeq = 0;
-function SetSingleColorDynTL1()
-{
-  g_iPacketSeq++;
-  if (g_iPacketSeq > 0xFF){g_iPacketSeq = 0;}
-  //device.log("Setting dyn mode "+s);
+export function Initialize(){
+	device.addFeature("udp");
 
-  let packet = [0x53, 0x5A,
-    0x30, 0x30,
-    0x00, 0x00, // 0x0001 = buffer mode
-    0x00, 0x00, 0x00, 0x20, // size (of what follows)
+	device.setName(controller.name);
+	device.setImageFromUrl(controller.deviceImage);
 
-    0x00, 0x00, 0x00, 0x00, //security 1
-    0x00, 0x00, 0x00, 0x00, //security 2
-    0x00, 0x00, 0x00, 0x00, //security 3
-    0x00, 0x00, 0x00, 0x00, //security 4
+	cololight = new CololightProtocol(controller.ip, controller.model);
 
-    g_iPacketSeq, // SeqN
-    0x00, 0x00, 0x00, 0x00, // DSTID
-    0x00, 0x00, 0x00, 0x00, // SRCID
-    0x00, // SEC
-    0x0B, // VERB
-    0x21, // CTAG
-    0x05, // LEN
-
-		0x81,
-    0x1,
-    //0xFF,0x00,0xFF		
-  ];
-
-  packet = packet.concat(device.color(0, 0));
-
-
-  var len = packet.length - 10;
-  packet[9] = len;
-  //device.log("Len: "+len);
-
-  udp.send(streamingAddress, streamingPort, packet);
+	// Set initial brightness
+	cololight.SetBrightness(HardwareBrightness);
+	g_sCurrentMode = "None";
 }
 
-
-function SetSingleColorDynDir()
-{
-  // Not sure if they even do anything with this on the RX end...
-  //g_iPacketSeq++;
-  //if (g_iPacketSeq > 0xFF){g_iPacketSeq = 0;}
-
-  let packet = [0x53, 0x5A,
-    0x30, 0x30,
-    0x00, 0x01, // 0x0001 = buffer mode
-    0x00, 0x00, 0x00, 0x20, // size (of what follows)
-
-    0x00, 0x00, 0x00, 0x00, //security 1
-    0x00, 0x00, 0x00, 0x00, //security 2
-    0x00, 0x00, 0x00, 0x00, //security 3
-    0x00, 0x00, 0x00, 0x00, //security 4
-
-    g_iPacketSeq, // SeqN
-
-    0x1,    		
-  ];
-
-
-  packet = packet.concat(device.color(0, 0));
-
-
-  var len = packet.length - 10;
-  packet[9] = len;
-
-  udp.send(streamingAddress, streamingPort, packet);
+function SyncBrightness(){
+	if (g_currentBrightness !== HardwareBrightness){
+		cololight.SetBrightness(HardwareBrightness);
+	}
 }
 
-
-function toHexString(byteArray) {
-  return Array.from(byteArray, function(byte) {
-    return ('0' + (byte & 0xFF).toString(16)).slice(-2);
-  }).join(' ')
-}
-var prev = ""
-function SendSegment2(offset, y)
-{
-  //g_iPacketSeq++;
-  // Not sure if they even do anything with this on the RX end...
-  if (g_iPacketSeq > 0xFF){g_iPacketSeq = 0;}
-  //device.log("Sending: "+g_iPacketSeq);
-
-  let packet = [0x53, 0x5A,
-    0x30, 0x30,
-    0x00, 0x00, // 0x0001 = buffer mode
-    0x00, 0x00, 0x00, 0x20, // size (of what follows)
-
-    0x00, 0x00, 0x00, 0x00, //security 1
-    0x00, 0x00, 0x00, 0x00, //security 2
-    0x00, 0x00, 0x00, 0x00, //security 3
-    0x00, 0x00, 0x00, 0x00, //security 4
-
-    g_iPacketSeq, // SeqN
-    0x00, 0x00, 0x00, 0x00, // DSTID
-    0x00, 0x00, 0x00, 0x00, // SRCID
-    0x00, // SEC
-    0x0B, // VERB
-    0x21, // CTAG
-    0x07, // LEN
-
-		0x81,
-    0x2,    		
-  ];
-
-  // LEN is packet position 38.
-  let dtaLen = packet.length - 3;
-
-  packet = packet.concat([offset,offset+19]);
-  packet = packet.concat(device.color(0,y));    
-
-  packet[dtaLen] = 8;
-
-  var len = packet.length - 10;
-  packet[9] = len;
-
-  //device.log("PK: "+toHexString(packet));
-  //device.log(packet)
-  udp.send(streamingAddress, streamingPort, packet);
+function SyncMode(){
+	if (g_sCurrentMode !== LightingMode){
+		g_sCurrentMode = LightingMode;
+		if (g_sCurrentMode === "Canvas"){
+			cololight.SetDynamicLightMode();
+		} else if (g_sCurrentMode === "Canvas Multi") {
+			cololight.SetDynamicLightMode();
+		} else if (g_sCurrentMode === "Forced"){
+			device.log("Forced: "+forcedColor);
+			bInDynamicMode = false;
+			g_sCurrentForced = "";
+		} else {
+			cololight.SetColorMode(g_sCurrentMode);
+			bInDynamicMode = false;
+		}
+	}
 }
 
-var arr;
-var view;
+export function Render(){
+	SyncBrightness();
+	SyncMode();
 
-function toBytesInt32 (num) {
-  arr = new Uint8Array([
-       (num & 0xff000000) >> 24,
-       (num & 0x00ff0000) >> 16,
-       (num & 0x0000ff00) >> 8,
-       (num & 0x000000ff)
-  ]);
-  return arr.buffer;
+	if (g_sCurrentMode === "Canvas"){
+		cololight.MonocolorSend();
+	} else if (g_sCurrentMode === "Canvas Multi"){
+		cololight.MultiTileSend();
+	} else if (g_sCurrentMode === "Forced"){
+		cololight.ForcedSend();
+	}
 }
 
-var lastlen = 0;
-function SendSegmentWholeHex()
-{
-  //g_iPacketSeq++;
-  if (g_iPacketSeq > 0xFF){g_iPacketSeq = 0;}
-  //device.log("Sending: "+g_iPacketSeq);
-
-  let packet = [0x53, 0x5A,
-    0x30, 0x30,
-    0x00, 0x01, // 0x0001 = buffer mode
-    0x00, 0x00, 0x00, 0x20, // size (of what follows)
-
-    0x00, 0x00, 0x00, 0x00, //security 1
-    0x00, 0x00, 0x00, 0x00, //security 2
-    0x00, 0x00, 0x00, 0x00, //security 3
-    0x00, 0x00, 0x00, 0x00, //security 4
-
-    g_iPacketSeq, // SeqN
-
-    0x2,    		
-  ];
-
-  // LEN is packet position 38.
-  //let dtaLen = packet.length - 3;
-
-  //packet = packet.concat([offset, offset+19]);
-  //packet = packet.concat(device.color(2,y));    
-  var pixels = 120;
-
-  for(var iPacketIdx = 0; iPacketIdx < pixels; iPacketIdx++){
-    var iStartIdx = iPacketIdx + 1;
-    var iEndIdx = iStartIdx + 1;    
-    var iYCoord = (iPacketIdx / pixels) * 60;
-    packet = packet.concat([iStartIdx, iEndIdx]);    
-    packet = packet.concat(device.color(0,iYCoord));  
-    //var pk = [Math.random() * 254, Math.random() * 254, Math.random() * 254];
-    //packet = packet.concat(pk);
-  }
-
-  //packet[dtaLen] = 8;
-
-  var len = packet.length - 10;
-  var lenArr = toBytesInt32(len);
-  packet[8] = (len & 0x0000ff00) >> 8;
-  packet[9] = (len & 0x000000ff);
-  
-  if (lastlen !== len){
-    device.log("Packet len is: "+len);
-    lastlen = len;
-  }
-
-  udp.send(streamingAddress, streamingPort, packet);
-}
-
-function SendSegmentDir(offset, y)
-{
-  if (offset <= 0) { device.log("LED indices are 1-based!!!"); }
-
-  //g_iPacketSeq++;
-  if (g_iPacketSeq > 0xFF){g_iPacketSeq = 0;}
-  //device.log("Sending: "+g_iPacketSeq);
-
-  let packet = [0x53, 0x5A,
-    0x30, 0x30,
-    0x00, 0x01, // 0x0001 = buffer mode
-    0x00, 0x00, 0x00, 0x20, // size (of what follows)
-
-    0x00, 0x00, 0x00, 0x00, //security 1
-    0x00, 0x00, 0x00, 0x00, //security 2
-    0x00, 0x00, 0x00, 0x00, //security 3
-    0x00, 0x00, 0x00, 0x00, //security 4
-
-    g_iPacketSeq, // SeqN
-
-    0x2,    		
-  ];
-
-  // LEN is packet position 38.
-  //let dtaLen = packet.length - 3;
-
-  //packet = packet.concat([offset, offset+19]);
-  //packet = packet.concat(device.color(2,y));    
-  for(var iPacketIdx = 0; iPacketIdx < 5; iPacketIdx++){
-    var iStartIdx = offset + (iPacketIdx * 4);
-    var iEndIdx = iStartIdx + 5;    
-    packet = packet.concat([iStartIdx, iEndIdx]);
-    packet = packet.concat(device.color(0,y-5 + iPacketIdx));  
-  }
-
-  //packet[dtaLen] = 8;
-
-  var len = packet.length - 10;
-  packet[9] = len;
-
-  //device.log("PK: "+toHexString(packet));
-  //device.log(packet)
-  udp.send(streamingAddress, streamingPort, packet);
-}
-
-function SendSegment(offset)
-{
-  //g_iPacketSeq++;
-  if (g_iPacketSeq > 0xFF){g_iPacketSeq = 0;}
-  device.log("Sending: "+g_iPacketSeq);
-
-  let packet = [0x53, 0x5A,
-    0x30, 0x30,
-    0x00, 0x00, // 0x0001 = buffer mode
-    0x00, 0x00, 0x00, 0x20, // size (of what follows)
-
-    0x00, 0x00, 0x00, 0x00, //security 1
-    0x00, 0x00, 0x00, 0x00, //security 2
-    0x00, 0x00, 0x00, 0x00, //security 3
-    0x00, 0x00, 0x00, 0x00, //security 4
-
-    g_iPacketSeq, // SeqN
-    0x00, 0x00, 0x00, 0x00, // DSTID
-    0x00, 0x00, 0x00, 0x00, // SRCID
-    0x00, // SEC
-    0x0B, // VERB
-    0x21, // CTAG
-    0x07, // LEN
-
-		0x81,
-    0x2,    		
-  ];
-
-  // LEN is packet position 38.
-  let dtaLen = packet.length - 3;
-
-  let count = 4;
-  for(var iIdx = 0; iIdx < count; iIdx++)
-  {
-    var start = offset + (iIdx * 10);
-    var end = start + 9;
-    var y = Math.floor(start / 4);
-    packet = packet.concat([start,end]);
-    packet = packet.concat(device.color(0,y));    
-    //device.log("s: "+start+", e: "+end+", y: "+y);
-  }
-
-  packet[dtaLen] = 7 * count;
-
-  var len = packet.length - 10;
-  packet[9] = len;
-
-  udp.send(streamingAddress, streamingPort, packet);
-}
-
-
-function SetColorMode(item)
-{
-  device.log("Setting color mode: "+item);
-
-  let packet = [0x53, 0x5A,
-    0x30, 0x30,
-    0x00, 0x00, // 0x0001 = buffer mode
-    0x00, 0x00, 0x00, 0x20, // size (of what follows)
-
-    0x00, 0x00, 0x00, 0x00, //security 1
-    0x00, 0x00, 0x00, 0x00, //security 2
-    0x00, 0x00, 0x00, 0x00, //security 3
-    0x00, 0x00, 0x00, 0x00, //security 4
-
-    0x21, // SeqN
-    0x00, 0x00, 0x00, 0x00, // DSTID
-    0x00, 0x00, 0x00, 0x00, // SRCID
-    0x00, // SEC
-    0x04, // VERB
-    0x21, // CTAG
-    0x06, // LEN
-
-		0x02,
-		0xFF
-  ];
-
-  packet = packet.concat(modes.get(item));
-  
-  // Calc len.
-  var len = packet.length - 10;
-  packet[9] = len;
-  device.log("Len: "+len);
-
-  udp.send(streamingAddress, streamingPort, packet);
-}
-
-function SetDynamicLightMode()
-{
-  if (bInDynamicMode) return;
-
-  g_iPacketSeq = 0x21;
-  
-  device.log("Enabling Dynamic Lighting Mode");
-
-  let packet = [0x53, 0x5A,
-    0x30, 0x30,
-    0x00, 0x00, // 0x0001 = buffer mode
-    0x00, 0x00, 0x00, 0x20, // size (of what follows)
-
-    0x00, 0x00, 0x00, 0x00, //security 1
-    0x00, 0x00, 0x00, 0x00, //security 2
-    0x00, 0x00, 0x00, 0x00, //security 3
-    0x00, 0x00, 0x00, 0x00, //security 4
-
-    0x21, // SeqN
-    0x00, 0x00, 0x00, 0x00, // DSTID
-    0x00, 0x00, 0x00, 0x00, // SRCID
-    0x00, // SEC
-    0x04, // VERB
-    0x21, // CTAG
-    0x06, // LEN
-
-		0x02,
-		0xFF,
-    0x81,0x00,0x00,0x00
-  ];
-  
-  // Calc len.
-  var len = packet.length - 10;
-  packet[9] = len;
-  
-  bInDynamicMode = true;
-
-  udp.send(streamingAddress, streamingPort, packet);
-}
-
-
-function MonocolorSend() 
-{  
-  SetSingleColorDynDir();  
-}
-
-
-function MultiTileSend()
-{
-  //device.log("M: "+JSON.stringify(controller.response));
-  
-  SendSegmentWholeHex();
-
-  //var isStrip = controller.subkey === "HKC32";
-
-/*
-  if (!isStrip){
-    SendSegmentDir(1, 30);
-    SendSegmentDir(21, 25);
-    SendSegmentDir(41, 20);
-    SendSegmentDir(61, 15);
-    SendSegmentDir(81, 10);  
-    SendSegmentDir(101, 5);
-  } else {
-    
-    SendSegmentWholeHex();
-*/
-    /*var startY = 30;
-    for(var iHexLevel=0; iHexLevel < 6; iHexLevel++){
-      var startOffset = 1 + (iHexLevel*19);
-      var yOffset = startY - (iHexLevel * 5);
-      SendSegmentWholeHex(startOffset, yOffset);
-    } */     
-}
-
-
-function ForcedSend()
-{  
-  if (g_sCurrentForced !== forcedColor){
-    SendSolidColor(Math.floor(forcedColor.r * 255),
-                   Math.floor(forcedColor.g * 255),
-                   Math.floor(forcedColor.b * 255));
-    g_sCurrentForced = forcedColor;
-    device.log("Sending forced: "+forcedColor);
-  }  
-}
-
-
-export function Render() 
-{
-  SyncBrightness();
-
-  SyncMode();
-
-  if (g_sCurrentMode === "Canvas")
-  {
-    MonocolorSend();
-  }
-  else if (g_sCurrentMode === "Canvas Multi")
-  {
-    MultiTileSend();
-  }	
-  else if (g_sCurrentMode === "Forced")
-  {
-    ForcedSend();
-  }
-}
-
-function SendSolidColor(r, g, b) {
-	const packet = [0x53, 0x5A,
-		0x30, 0x30,
-		0x00, 0x00, // 0x0001 = buffer mode
-		0x00, 0x00, 0x00, 0x23, // size
-		0x00, 0x00, 0x00, 0x00, //security 1
-		0x00, 0x00, 0x00, 0x00, //security 2
-		0x00, 0x00, 0x00, 0x00, //security 3
-		0x00, 0x00, 0x00, 0x00, //security 4
-
-		0x22, // SN
-		0x00, 0x00, 0x00, 0x00, //DSTID
-		0x00, 0x00, 0x00, 0x00, //SRCID
-		0x00, // SEC
-		0x04, // VERB
-		0x24, // CTAG
-		0x06, // LEN
-
-		0x02,
-		0xFF,
-
-		0x00, r, g, b //color
-	];
-
-	// Send three copies.  UDP disappears sometimes.
-	udp.send(streamingAddress, streamingPort, packet);
-}
-
-
-function Blackout() {
-	const packet = [0x53, 0x5A,
-		0x30, 0x30,
-		0x00, 0x00, // 0x0001 = buffer mode
-		0x00, 0x00, 0x00, 0x23, // size
-		0x00, 0x00, 0x00, 0x00, //security 1
-		0x00, 0x00, 0x00, 0x00, //security 2
-		0x00, 0x00, 0x00, 0x00, //security 3
-		0x00, 0x00, 0x00, 0x00, //security 4
-
-		0x22, // SN
-		0x00, 0x00, 0x00, 0x00, //DSTID
-		0x00, 0x00, 0x00, 0x00, //SRCID
-		0x00, // SEC
-		0x04, // VERB
-		0x24, // CTAG
-		0x06, // LEN
-
-		0x02,
-		0xFF,
-
-		0x00, 0x00, 0x00, 0x00 //color
-	];
-
-	// Send three copies.  UDP disappears sometimes.
-	udp.send(streamingAddress, streamingPort, packet);
-}
-
-
-export function Shutdown() {
-	Blackout();
+export function Shutdown(SystemSuspending){
+	if(TurnOffOnShutdown){
+		cololight.Blackout();
+	}
 }
 
 // -------------------------------------------<( Discovery Service )>--------------------------------------------------
-
 
 export function DiscoveryService() {
 	this.IconUrl = "https://assets.signalrgb.com/brands/cololight/logo.png";
@@ -665,17 +116,41 @@ export function DiscoveryService() {
 	this.UdpListenPort = 12345;
 	this.UdpBroadcastAddress = "255.255.255.255";
 
+	this.firstRun = true;
 	this.timeSinceLastReq = 0;
-
 	this.Retries = 5;
 	this.RetryCount = 0;
 
-	this.Initialize = function() {
+	this.cache = new IPCache();
 
+	this.Initialize = function() {
+		service.log("Searching for Cololight network devices...");
+	};
+
+	this.LoadCachedDevices = function(){
+		service.log("Loading Cached Devices...");
+
+		for(const [key, value] of this.cache.Entries()){
+			service.log(`Found Cached Device: [${key}: ${JSON.stringify(value)}]`);
+			this.CreateControllerDevice(value);
+
+			if(value.paired === true){
+				this.link(value);
+			}
+		}
 	};
 
 	this.Update = function() {
-		if (this.timeSinceLastReq <= 0) { //} && this.RetryCount < this.Retries){
+		if(this.firstRun){
+			this.LoadCachedDevices();
+			this.firstRun = false;
+		}
+
+		for(const cont of service.controllers){
+			cont.obj.update();
+		}
+
+		if (this.timeSinceLastReq <= 0){
 			service.log("Requesting...");
 			service.broadcast("Z-SEARCH * \r\n");
 			this.timeSinceLastReq = 10;
@@ -683,6 +158,10 @@ export function DiscoveryService() {
 		}
 
 		this.timeSinceLastReq--;
+	};
+
+	this.Shutdown = function(){
+
 	};
 
 	this.ResponseStringToObj = function(sResponse) {
@@ -700,7 +179,6 @@ export function DiscoveryService() {
 		return response;
 	};
 
-
 	this.Discovered = function(value) {
 		// Convert response to object.
 		const response = this.ResponseStringToObj(value.response);
@@ -709,80 +187,565 @@ export function DiscoveryService() {
 		const bIsCololight = response.subkey && (response.subkey === "C32" || response.subkey === "HC32" || response.subkey === "HKC32");
 
 		if (bIsCololight) {
-      value.response = response;
-			const controller = service.getController(value.id);
+			value.response = response;
 
-			if (controller === undefined) {
-				// Create and add new controller.
-				const cont = new CololightSet(value);
-				service.addController(cont);
-
-				// Instantiate device in SignalRGB, and pass 'this' object to device.
-				service.announceController(cont);
-
-			} else {
-				controller.updateWithValue(value);
+			if(!this.cache.Has(value.id)){
+				this.CreateControllerDevice(value);
+			}else{
+				const cachedController = this.cache.Get(value.id);
+				const controller = service.getController(cachedController.id);
+				if(controller){
+					controller.updateWithValue(value);
+				}
 			}
 		}
 	};
 
+	this.CreateControllerDevice = function(value){
+		if(this.cache.Has(value.id)){
+			service.log("Device found in cache, updating controller!");
+			const cachedController = this.cache.Get(value.id);
+			const controller = service.getController(cachedController.id);
+
+			if(controller === undefined){
+				service.log("Device controller not found, creating controller!");
+				service.addController(new CololightController(value));
+			}else{
+				controller.updateWithValue(value);
+			}
+		} else {
+			service.log("Device not found in cache, creating controller!");
+			service.addController(new CololightController(value));
+		}
+	};
+
+	this.link = function(controllerObj){
+		service.log(`Linking controller: ${controllerObj.id} - Paired: ${controllerObj.paired}`);
+
+		const cachedController = this.cache.Get(controllerObj.id);
+		const controller = service.getController(cachedController.id);
+
+		controller.paired = true;
+
+		// Update controller
+		controller.updateWithValue(controller);
+		service.announceController(controller);
+
+		// Update cache
+		this.cacheControllerInfo(controller);
+
+		service.log(`Linked controller: ${controller.id} - Paired: ${controller.paired}`);
+	};
+
+	this.unlink = function(controllerObj) {
+		service.log(`Unlinking controller: ${JSON.stringify(controllerObj)}`);
+
+		const cachedController = this.cache.Get(controllerObj.id);
+		const controller = service.getController(cachedController.id);
+
+		controller.paired = false;
+
+		controller.updateWithValue(controller);
+		service.suppressController(controller);
+
+		// Update cache
+		this.cacheControllerInfo(controller);
+	};
+
+	this.remove = function(controllerObj = false){
+		if (controllerObj) {
+			service.log(`Removing from cache: ${controllerObj.id}`);
+			this.cache.Remove(controllerObj.id);
+
+			service.log(`Removing controller: ${controllerObj.id}`);
+			service.suppressController(controllerObj);
+			service.removeController(controllerObj);
+		} else {
+			this.cache.PurgeCache();
+			const cachedDevices = this.cache.Entries();
+			console.log(cachedDevices);
+
+			for(const [key, value] of cachedDevices){
+				service.log(`Removing Cached Device: [${key}: ${JSON.stringify(value)}]`);
+				service.suppressController(value);
+				service.removeController(value);
+			}
+
+			this.cache.DumpCache();
+		}
+	};
+
+	this.cacheControllerInfo = function(value) {
+		discovery.cache.Add(
+			value.id, {
+				id: value.id,
+				paired: value.paired,
+				ip: value.ip,
+				port: value.port,
+				name: value.name,
+				model: value.model,
+				modelname: value.modelname,
+				deviceImage: value.deviceImage,
+				initialized: value.initialized
+			}
+		);
+	};
 }
 
+class CololightController{
+	constructor(value){
+		this.id = value?.id ?? "Unknown ID";
+		this.paired = value?.paired ?? false;
+		this.initialized = false;
 
-class CololightSet {
-	constructor(value) 
-  {
-    this.updateWithValue(value, false);
+		let response;
 
-		service.log("Constructed: "+this.name);
-    service.log("Model is "+this.model);
-    service.log("Image is "+this.image);
-	}
+		// Handle discovery or cached device
+		if (value.response && typeof value.response === 'string') {
+			response = this.ResponseStringToObj(value.response);
+		} else {
+			response = value.response || value;
+		}
 
-  modelToName(model) {
-    if (model === "C32"){
-      return "Hexa";
-    } else if (model === "HC32"){
-      return "Hexa";
-    } else if (model === "HKC32"){
-      return "Strip";
-    } else {
-      return "Cololight";
-    }
-  }
+		service.log(response);
 
-  modelToImage(model) {
-    if (model === "C32"){
-      return "https://assets.signalrgb.com/devices/brands/cololight/misc/wifi-device.png";
-    } else if (model === "HC32"){
-      return "https://assets.signalrgb.com/devices/brands/cololight/misc/wifi-device.png";
-    } else if (model === "HKC32"){
-      return "https://assets.signalrgb.com/devices/brands/cololight/misc/strips.png";
-    } else {
-      return "https://assets.signalrgb.com/devices/brands/cololight/misc/wifi-device.png";
-    }
-  }
-
-	updateWithValue(value, notify=true) {
 		this.ip = value.ip;
-		this.port = value.port;
-		this.id = value.id;
-    this.response = value.response;
-    this.model = value.response.subkey;
-    this.modelname = this.modelToName(this.model);
-    this.image = this.modelToImage(this.model);
-		this.name = this.modelname+" "+value.id.slice(-8);
+		this.port = value.port || 8900;
+		this.model = response?.subkey || value.model || "Unknown";
+		this.modelname = this.modelToName(this.model);
+		this.deviceImage = this.modelToImage(this.model);
+		this.name = value.name || `${this.modelname} ${this.id.slice(-8)}`;
 
-		if (notify) { service.updateController(this); }
+		this.DumpControllerInfo();
+
+		if(this.name !== "Unknown") {
+			this.cacheControllerInfo(this);
+		}
 	}
 
-	update() {
+	ResponseStringToObj(sResponse) {
+		const response = {};
+		const sResp = sResponse.toString().split("\r\n");
 
+		for(const sLine of sResp){
+			const vPair = sLine.split("=");
+
+			if (vPair.length === 2) {
+				response[vPair[0].toString().toLowerCase()] = vPair[1].toString();
+			}
+		}
+
+		return response;
 	}
 
+	modelToName(model) {
+		if (model === "C32"){
+			return "Hexa";
+		} else if (model === "HC32"){
+			return "Hexa";
+		} else if (model === "HKC32"){
+			return "Strip";
+		} else {
+			return "Cololight";
+		}
+	}
+
+	modelToImage(model) {
+		if (model === "C32"){
+			return "https://assets.signalrgb.com/devices/brands/cololight/misc/wifi-device.png";
+		} else if (model === "HC32"){
+			return "https://assets.signalrgb.com/devices/brands/cololight/misc/wifi-device.png";
+		} else if (model === "HKC32"){
+			return "https://assets.signalrgb.com/devices/brands/cololight/misc/strips.png";
+		} else {
+			return "https://assets.signalrgb.com/devices/brands/cololight/misc/wifi-device.png";
+		}
+	}
+
+	DumpControllerInfo(){
+		service.log(`id: ${this.id}`);
+		service.log(`ip: ${this.ip}`);
+		service.log(`port: ${this.port}`);
+		service.log(`model: ${this.model}`);
+		service.log(`modelname: ${this.modelname}`);
+		service.log(`name: ${this.name}`);
+	}
+
+	updateWithValue(value){
+		this.id = value.id || this.id;
+		this.paired = value.paired !== undefined ? value.paired : this.paired;
+
+		let response;
+
+		// Handle discovery or cached device
+		if (value.response && typeof value.response === 'string') {
+			response = this.ResponseStringToObj(value.response);
+		} else {
+			response = value.response || value;
+		}
+
+		this.ip = value.ip || this.ip;
+		this.port = value.port || this.port;
+		this.model = response?.subkey || value.model || this.model;
+		this.modelname = this.modelToName(this.model);
+		this.deviceImage = this.modelToImage(this.model);
+		this.name = value.name || this.name;
+
+		service.updateController(this);
+	}
+
+	update(){
+		if(!this.initialized){
+			this.initialized = true;
+			service.updateController(this);
+		}
+	}
+
+	cacheControllerInfo(value){
+		discovery.cache.Add(
+			value.id, {
+				id: value.id,
+				paired: value.paired,
+				ip: value.ip,
+				port: value.port,
+				name: value.name,
+				model: value.model,
+				modelname: value.modelname,
+				deviceImage: value.deviceImage,
+				initialized: value.initialized
+			}
+		);
+	}
 }
 
-export function ImageUrl()
-{
-  return "https://assets.signalrgb.com/devices/brands/cololight/misc/wifi-device.png";
+class CololightProtocol {
+	constructor(ip, model){
+		this.ip = ip;
+		this.port = 8900;
+		this.model = model;
+		this.g_iPacketSeq = 0;
+	}
+
+	SetBrightness(aiBrightness){
+		device.log("Setting brightness to "+aiBrightness);
+
+		if (aiBrightness > 100) { aiBrightness = 100;}
+		else if (aiBrightness < 0) { aiBrightness = 0; }
+
+		const packet = [0x53, 0x5A,
+			0x30, 0x30,
+			0x00, 0x00, // 0x0001 = buffer mode
+			0x00, 0x00, 0x00, 0x20, // size (of what follows)
+
+			0x00, 0x00, 0x00, 0x00, //security 1
+			0x00, 0x00, 0x00, 0x00, //security 2
+			0x00, 0x00, 0x00, 0x00, //security 3
+			0x00, 0x00, 0x00, 0x00, //security 4
+
+			0x21, // SeqN
+			0x00, 0x00, 0x00, 0x00, // DSTID
+			0x00, 0x00, 0x00, 0x00, // SRCID
+			0x00, // SEC
+			0x04, // VERB
+			0x21, // CTAG
+			0x03, // LEN
+
+			0x01,
+			0xCF,
+
+			aiBrightness
+		];
+
+		g_currentBrightness = aiBrightness;
+
+		udp.send(this.ip, this.port, packet);
+	}
+
+	SetColorMode(item){
+		device.log("Setting color mode: "+item);
+
+		let packet = [0x53, 0x5A,
+			0x30, 0x30,
+			0x00, 0x00, // 0x0001 = buffer mode
+			0x00, 0x00, 0x00, 0x20, // size (of what follows)
+
+			0x00, 0x00, 0x00, 0x00, //security 1
+			0x00, 0x00, 0x00, 0x00, //security 2
+			0x00, 0x00, 0x00, 0x00, //security 3
+			0x00, 0x00, 0x00, 0x00, //security 4
+
+			0x21, // SeqN
+			0x00, 0x00, 0x00, 0x00, // DSTID
+			0x00, 0x00, 0x00, 0x00, // SRCID
+			0x00, // SEC
+			0x04, // VERB
+			0x21, // CTAG
+			0x06, // LEN
+
+			0x02,
+			0xFF
+		];
+
+		packet = packet.concat(modes.get(item));
+
+		// Calc len.
+		const len = packet.length - 10;
+		packet[9] = len;
+
+		udp.send(this.ip, this.port, packet);
+	}
+
+	SetDynamicLightMode(){
+		if (bInDynamicMode) return;
+
+		this.g_iPacketSeq = 0x21;
+
+		device.log("Enabling Dynamic Lighting Mode");
+
+		const packet = [0x53, 0x5A,
+			0x30, 0x30,
+			0x00, 0x00, // 0x0001 = buffer mode
+			0x00, 0x00, 0x00, 0x20, // size (of what follows)
+
+			0x00, 0x00, 0x00, 0x00, //security 1
+			0x00, 0x00, 0x00, 0x00, //security 2
+			0x00, 0x00, 0x00, 0x00, //security 3
+			0x00, 0x00, 0x00, 0x00, //security 4
+
+			0x21, // SeqN
+			0x00, 0x00, 0x00, 0x00, // DSTID
+			0x00, 0x00, 0x00, 0x00, // SRCID
+			0x00, // SEC
+			0x04, // VERB
+			0x21, // CTAG
+			0x06, // LEN
+
+			0x02,
+			0xFF,
+			0x81,0x00,0x00,0x00
+		];
+
+		// Calc len.
+		const len = packet.length - 10;
+		packet[9] = len;
+
+		bInDynamicMode = true;
+
+		udp.send(this.ip, this.port, packet);
+	}
+
+	SetSingleColorDynDir(){
+		let packet = [0x53, 0x5A,
+			0x30, 0x30,
+			0x00, 0x01, // 0x0001 = buffer mode
+			0x00, 0x00, 0x00, 0x20, // size (of what follows)
+
+			0x00, 0x00, 0x00, 0x00, //security 1
+			0x00, 0x00, 0x00, 0x00, //security 2
+			0x00, 0x00, 0x00, 0x00, //security 3
+			0x00, 0x00, 0x00, 0x00, //security 4
+
+			this.g_iPacketSeq, // SeqN
+
+			0x1,
+		];
+
+		packet = packet.concat(device.color(0, 0));
+
+		const len = packet.length - 10;
+		packet[9] = len;
+
+		udp.send(this.ip, this.port, packet);
+	}
+
+	SendSegmentWholeHex(){
+		if (this.g_iPacketSeq > 0xFF){this.g_iPacketSeq = 0;}
+
+		let packet = [0x53, 0x5A,
+			0x30, 0x30,
+			0x00, 0x01, // 0x0001 = buffer mode
+			0x00, 0x00, 0x00, 0x20, // size (of what follows)
+
+			0x00, 0x00, 0x00, 0x00, //security 1
+			0x00, 0x00, 0x00, 0x00, //security 2
+			0x00, 0x00, 0x00, 0x00, //security 3
+			0x00, 0x00, 0x00, 0x00, //security 4
+
+			this.g_iPacketSeq, // SeqN
+
+			0x2,
+		];
+
+		const pixels = 120;
+
+		for(let iPacketIdx = 0; iPacketIdx < pixels; iPacketIdx++){
+			const iStartIdx = iPacketIdx + 1;
+			const iEndIdx = iStartIdx + 1;
+			const iYCoord = (iPacketIdx / pixels) * 60;
+			packet = packet.concat([iStartIdx, iEndIdx]);
+			packet = packet.concat(device.color(0,iYCoord));
+		}
+
+		const len = packet.length - 10;
+		packet[8] = (len & 0x0000ff00) >> 8;
+		packet[9] = (len & 0x000000ff);
+
+		udp.send(this.ip, this.port, packet);
+	}
+
+	SendSolidColor(r, g, b) {
+		const packet = [0x53, 0x5A,
+			0x30, 0x30,
+			0x00, 0x00, // 0x0001 = buffer mode
+			0x00, 0x00, 0x00, 0x23, // size
+			0x00, 0x00, 0x00, 0x00, //security 1
+			0x00, 0x00, 0x00, 0x00, //security 2
+			0x00, 0x00, 0x00, 0x00, //security 3
+			0x00, 0x00, 0x00, 0x00, //security 4
+
+			0x22, // SN
+			0x00, 0x00, 0x00, 0x00, //DSTID
+			0x00, 0x00, 0x00, 0x00, //SRCID
+			0x00, // SEC
+			0x04, // VERB
+			0x24, // CTAG
+			0x06, // LEN
+
+			0x02,
+			0xFF,
+
+			0x00, r, g, b //color
+		];
+
+		udp.send(this.ip, this.port, packet);
+	}
+
+	Blackout() {
+		const packet = [0x53, 0x5A,
+			0x30, 0x30,
+			0x00, 0x00, // 0x0001 = buffer mode
+			0x00, 0x00, 0x00, 0x23, // size
+			0x00, 0x00, 0x00, 0x00, //security 1
+			0x00, 0x00, 0x00, 0x00, //security 2
+			0x00, 0x00, 0x00, 0x00, //security 3
+			0x00, 0x00, 0x00, 0x00, //security 4
+
+			0x22, // SN
+			0x00, 0x00, 0x00, 0x00, //DSTID
+			0x00, 0x00, 0x00, 0x00, //SRCID
+			0x00, // SEC
+			0x04, // VERB
+			0x24, // CTAG
+			0x06, // LEN
+
+			0x02,
+			0xFF,
+
+			0x00, 0x00, 0x00, 0x00 //color
+		];
+
+		udp.send(this.ip, this.port, packet);
+	}
+
+	MonocolorSend() {
+		this.SetSingleColorDynDir();
+	}
+
+	MultiTileSend(){
+		this.SendSegmentWholeHex();
+	}
+
+	ForcedSend(){
+		if (g_sCurrentForced !== forcedColor){
+			this.SendSolidColor(Math.floor(forcedColor.r * 255),
+							Math.floor(forcedColor.g * 255),
+							Math.floor(forcedColor.b * 255));
+			g_sCurrentForced = forcedColor;
+			device.log("Sending forced: "+forcedColor);
+		}
+	}
+}
+
+class IPCache{
+	constructor(){
+		this.cacheMap = new Map();
+		this.persistanceId = "ipCache";
+		this.persistanceKey = "cache";
+
+		this.PopulateCacheFromStorage();
+	}
+
+	Add(key, value){
+		service.log(`Adding ${key} to IP Cache...`);
+
+		this.cacheMap.set(key, value);
+		this.Persist();
+	}
+
+	Remove(key){
+		this.cacheMap.delete(key);
+		this.Persist();
+	}
+
+	Has(key){
+		return this.cacheMap.has(key);
+	}
+
+	Get(key){
+		return this.cacheMap.get(key);
+	}
+
+	Entries(){
+		return this.cacheMap.entries();
+	}
+
+	PurgeCache() {
+		service.removeSetting(this.persistanceId, this.persistanceKey);
+		service.log("Purging IP Cache from storage!");
+	}
+
+	PopulateCacheFromStorage(){
+		service.log("Populating IP Cache from storage...");
+
+		const storage = service.getSetting(this.persistanceId, this.persistanceKey);
+
+		if(storage === undefined){
+			service.log(`IP Cache is empty...`);
+			return;
+		}
+
+		let mapValues;
+
+		try{
+			mapValues = JSON.parse(storage);
+		}catch(e){
+			service.log(e);
+		}
+
+		if(mapValues === undefined){
+			service.log("Failed to load cache from storage! Cache is invalid!");
+			return;
+		}
+
+		if(mapValues.length === 0){
+			service.log(`IP Cache is empty...`);
+		}
+
+		this.cacheMap = new Map(mapValues);
+	}
+
+	Persist(){
+		service.log("Saving IP Cache...");
+		service.saveSetting(this.persistanceId, this.persistanceKey, JSON.stringify(Array.from(this.cacheMap.entries())));
+	}
+
+	DumpCache(){
+		for(const [key, value] of this.cacheMap.entries()){
+			service.log([key, value]);
+		}
+	}
+}
+
+export function ImageUrl(){
+	return "https://assets.signalrgb.com/devices/brands/cololight/misc/wifi-device.png";
 }
