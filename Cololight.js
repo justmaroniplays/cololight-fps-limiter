@@ -151,7 +151,7 @@ export function DiscoveryService() {
 		}
 
 		if (this.timeSinceLastReq <= 0){
-			service.log("Requesting...");
+			service.log("Broadcasting device scan...");
 			service.broadcast("Z-SEARCH * \r\n");
 			this.timeSinceLastReq = 10;
 			this.RetryCount++;
@@ -748,4 +748,36 @@ class IPCache{
 
 export function ImageUrl(){
 	return "https://assets.signalrgb.com/devices/brands/cololight/misc/wifi-device.png";
+}
+
+// Test function to create 10 mock controllers
+export function CreateTestControllers() {
+	const testControllers = [];
+
+	for (let i = 1; i <= 10; i++) {
+		const mockController = {
+			id: `AABBCCDDEE${String(i).padStart(2, '0')}`,
+			ip: `192.168.1.${100 + i}`,
+			port: 8900,
+			paired: false,
+			name: `Test Cololight ${i}`,
+			model: i % 3 === 0 ? "HKC32" : i % 2 === 0 ? "HC32" : "C32", // Alternate between models
+			modelname: i % 3 === 0 ? "Strip" : "Hexa",
+			deviceImage: i % 3 === 0 ?
+				"https://assets.signalrgb.com/devices/brands/cololight/misc/strips.png" :
+				"https://assets.signalrgb.com/devices/brands/cololight/misc/wifi-device.png",
+			initialized: false,
+			response: {
+				subkey: i % 3 === 0 ? "HKC32" : i % 2 === 0 ? "HC32" : "C32"
+			}
+		};
+
+		testControllers.push(mockController);
+
+		// Add each controller to the service
+		service.addController(new CololightController(mockController));
+		service.log(`Test controller ${i} added: ${mockController.name}`);
+	}
+
+	return testControllers;
 }
