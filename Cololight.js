@@ -1,5 +1,5 @@
 export function Name() { return "Cololight"; }
-export function Version() { return "1.1.3"; }
+export function Version() { return "1.1.4"; }
 export function Type() { return "network"; }
 export function Publisher() { return "SignalRGB"; }
 export function Size() { return [1, 62]; }
@@ -43,7 +43,11 @@ export function Initialize() {
   device.setImageFromUrl(controller.image);
   
   SetBrightness(g_iBrightness);  
-  g_sCurrentMode = "None";  
+  g_sCurrentMode = "None";
+  lastNetworkFrame = null;
+  lastNetworkMode = "";
+  lastSentNetworkPacket = null;
+  lastSentNetworkAt = null;  
 }
 
 
@@ -231,7 +235,7 @@ function SetSingleColorDynDir()
   var len = packet.length - 10;
   packet[9] = len;
 
-  udp.send(streamingAddress, streamingPort, packet);
+  SendNetworkFrameIfNeeded(packet);
 }
 
 
@@ -350,7 +354,7 @@ function SendSegmentWholeHex()
     lastlen = len;
   }
 
-  udp.send(streamingAddress, streamingPort, packet);
+  SendNetworkFrameIfNeeded(packet);
 }
 
 function SendSegmentDir(offset, y)
@@ -575,6 +579,37 @@ function ForcedSend()
 
 let lastNetworkFrame = null;
 let lastNetworkMode = "";
+let lastSentNetworkPacket = null;
+let lastSentNetworkAt = null;
+const NETWORK_REFRESH_MS = 2000;
+
+// Compare the actual serialized color packet, not just the first LED.
+// Refresh periodically so a lost UDP packet can be corrected.
+function SendNetworkFrameIfNeeded(packet)
+{
+    const now = Date.now();
+    const previous = lastSentNetworkPacket;
+    let identical = previous !== null && previous.length === packet.length;
+
+    if (identical) {
+        for (let i = 0; i < packet.length; i++) {
+            if (previous[i] !== packet[i]) {
+                identical = false;
+                break;
+            }
+        }
+    }
+
+    if (identical && lastSentNetworkAt !== null &&
+        now >= lastSentNetworkAt &&
+        now - lastSentNetworkAt < NETWORK_REFRESH_MS) {
+        return;
+    }
+
+    udp.send(streamingAddress, streamingPort, packet);
+    lastSentNetworkPacket = packet.slice();
+    lastSentNetworkAt = now;
+}
 
 // Limit animation traffic only; brightness, mode changes and shutdown remain immediate.
 export function Render()
@@ -584,6 +619,8 @@ export function Render()
 
     if (lastNetworkMode !== g_sCurrentMode) {
         lastNetworkFrame = null;
+        lastSentNetworkPacket = null;
+        lastSentNetworkAt = null;
         lastNetworkMode = g_sCurrentMode;
     }
 
