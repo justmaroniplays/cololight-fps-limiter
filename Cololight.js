@@ -1,5 +1,5 @@
 export function Name() { return "Cololight"; }
-export function Version() { return "1.1.2"; }
+export function Version() { return "1.1.3"; }
 export function Type() { return "network"; }
 export function Publisher() { return "SignalRGB"; }
 export function Size() { return [1, 62]; }
@@ -10,6 +10,7 @@ export function ControllableParameters(){
   return [
       {"property":"g_sMode", "label":"Lighting Mode", "type":"combobox", "values":["Canvas","Canvas Multi", "Forced", "Savasana", "Sunrise", "Unicorns", "Pensieve", "The Circus", "Instashare", "Eighties", "Cherry Blossoms", "Rainbow", "Christmas"], "default":"Canvas"},
       {"property":"g_iBrightness", "label":"Hardware Brightness","step":"1", "type":"number","min":"1", "max":"100","default":"50"},
+      {"property":"g_iMaxFPS", "label":"Max Network FPS","step":"1", "type":"number","min":"1","max":"60","default":"15"},
       {"property":"forcedColor", "label":"Forced Color","min":"0","max":"360","type":"color","default":"#009bde"}      
   ];
 }
@@ -572,24 +573,48 @@ function ForcedSend()
 }
 
 
-export function Render() 
+let lastNetworkFrame = null;
+let lastNetworkMode = "";
+
+// Limit animation traffic only; brightness, mode changes and shutdown remain immediate.
+export function Render()
 {
-  SyncBrightness();
+    SyncBrightness();
+    SyncMode();
 
-  SyncMode();
+    if (lastNetworkMode !== g_sCurrentMode) {
+        lastNetworkFrame = null;
+        lastNetworkMode = g_sCurrentMode;
+    }
 
-  if (g_sCurrentMode === "Canvas")
-  {
-    MonocolorSend();
-  }
-  else if (g_sCurrentMode === "Canvas Multi")
-  {
-    MultiTileSend();
-  }	
-  else if (g_sCurrentMode === "Forced")
-  {
-    ForcedSend();
-  }
+    if (g_sCurrentMode === "Forced") {
+        ForcedSend();
+        return;
+    }
+
+    if (g_sCurrentMode !== "Canvas" &&
+        g_sCurrentMode !== "Canvas Multi") {
+        return;
+    }
+
+    const requestedFPS = typeof g_iMaxFPS === "undefined"
+        ? 15 : Number(g_iMaxFPS);
+    const fps = Number.isFinite(requestedFPS)
+        ? Math.max(1, Math.min(60, requestedFPS)) : 15;
+
+    const now = Date.now();
+    if (lastNetworkFrame !== null &&
+        now >= lastNetworkFrame &&
+        now - lastNetworkFrame < 1000 / fps) {
+        return;
+    }
+
+    lastNetworkFrame = now;
+    if (g_sCurrentMode === "Canvas") {
+        MonocolorSend();
+    } else {
+        MultiTileSend();
+    }
 }
 
 function SendSolidColor(r, g, b) {
